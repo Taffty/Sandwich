@@ -17,25 +17,47 @@
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#top" aria-label="Sandwich Clicker home">
-        <span class="brand-mark" aria-hidden="true">🥪</span>
-        <span><small>THE DELI</small><strong>Sandwich Clicker</strong></span>
+        <span class="brand-mark" id="brandMark" aria-hidden="true">🥪</span>
+        <span><small id="brandTag">THE DELI</small><strong>Sandwich Clicker</strong></span>
       </a>
       <div class="top-stats">
         <div class="top-stat"><span class="top-stat-icon">🥪</span><span><small>Sandwiches</small><strong id="sandwichCount">0</strong></span></div>
         <div class="top-stat"><span class="top-stat-icon">↻</span><span><small>Rebirths</small><strong id="rebirthCount">0</strong></span></div>
       </div>
       <div class="top-actions">
+        <button class="icon-button" id="themeButton" title="Dark mode" aria-label="Toggle dark mode">🌙</button>
         <button class="icon-button" id="settingsButton" title="Settings" aria-label="Settings">⚙</button>
         <button class="profile-button" id="profileButton"><span class="avatar">👤</span><span id="profileButtonLabel">Player</span></button>
+      </div>
+      <div class="battle-banner" id="battleBanner" aria-label="Team Battle">
+        <div class="battle-side order" id="team-classic">
+          <img class="battle-icon" src="assets/teams/righteous.png" alt="Team Righteous (pepperoni pizza)">
+          <div class="battle-info"><strong>TEAM RIGHTEOUS</strong><small class="underdog-tag" hidden>🔥 UNDERDOG +15%</small><small class="team-members"></small><small class="team-mine"></small></div>
+          <button type="button" data-team="classic">Join</button>
+        </div>
+        <div class="battle-mid">
+          <div class="battle-top"><span class="battle-live"><i></i> LIVE</span><span class="battle-lead" id="teamLead">Loading team scores…</span></div>
+          <div class="battle-score">
+            <span class="team-total order-total" id="total-classic">–</span>
+            <em class="battle-vs">VS</em>
+            <span class="team-total chaos-total" id="total-weird">–</span>
+          </div>
+          <p class="battle-cta"><span id="battleCta"></span> <span class="battle-sum">· <b id="battleTotal">–</b> made in total</span></p>
+        </div>
+        <div class="battle-side chaos" id="team-weird">
+          <button type="button" data-team="weird">Join</button>
+          <div class="battle-info"><strong>TEAM CHAOS</strong><small class="underdog-tag" hidden>🔥 UNDERDOG +15%</small><small class="team-members"></small><small class="team-mine"></small></div>
+          <img class="battle-icon" src="assets/teams/chaos.png" alt="Team Chaos (pineapple pizza)">
+        </div>
       </div>
     </header>
 
     <main class="dashboard" id="top">
       <aside class="left-column">
-        <section class="panel upgrade-panel">
-          <div class="panel-heading"><span class="heading-icon">⚡</span><div><h2>Personal Upgrades</h2><p>Build a better deli</p></div></div>
-          <div class="upgrade-list" id="upgradeList" aria-live="polite"></div>
-          <p class="panel-footnote">All upgrades reset when you rebirth.</p>
+        <section class="panel shop-panel">
+          <div class="panel-heading"><span class="heading-icon">🥪</span><div><h2>Sandwich Shop</h2><p>Each rebirth = 1 point · one equipped ability at a time</p></div></div>
+          <p class="shop-note"><span id="collectionCount">1 / 19 owned</span></p>
+          <div class="sandwich-collection" id="sandwichCollection"></div>
         </section>
         <section class="panel lifetime-panel">
           <div class="panel-heading"><span class="heading-icon">🏆</span><div><h2>Lifetime Stats</h2><p>Your deli legacy</p></div></div>
@@ -58,19 +80,20 @@
             <button class="sandwich-button" id="sandwichButton" aria-label="Click to make a sandwich">
               <span class="click-hint">CLICK TO MAKE A SANDWICH</span>
             </button>
-            <div class="stage-counter"><span>PER CLICK</span><strong id="perClick">1</strong></div>
+            <div class="stage-counter"><span>PER CLICK</span><strong id="perClick">1</strong><span>THIS SANDWICH</span><strong id="pendingCount">+0</strong></div>
           </div>
           <div class="rebirth-strip">
             <div class="rebirth-progress-copy"><div><strong>Next Rebirth</strong><span id="rebirthHint">50 sandwiches to go</span></div><strong id="progressText">0 / 50</strong></div>
             <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
             <div class="rebirth-actions"><span id="progressCaption">Make sandwiches to grow your deli.</span><button class="rebirth-button" id="rebirthButton" disabled>↻ REBIRTH</button></div>
+            <div class="next-up" id="nextUp"></div>
           </div>
         </section>
-
-        <section class="panel collection-panel">
-          <div class="panel-heading"><span class="heading-icon">📖</span><div><h2>Your Sandwich Collection</h2><p>One equipped ability at a time</p></div><span class="collection-count" id="collectionCount">1 / 13 unlocked</span></div>
-          <div class="sandwich-collection" id="sandwichCollection"></div>
+        <section class="panel upgrade-panel">
+          <div class="panel-heading"><span class="heading-icon">⚡</span><div><h2>Personal Upgrades</h2><p>Build a better deli · all upgrades reset when you rebirth</p></div></div>
+          <div class="upgrade-list" id="upgradeList" aria-live="polite"></div>
         </section>
+
       </section>
 
       <aside class="right-column">
@@ -98,6 +121,16 @@
     <footer><span>🥪 Made fresh, one click at a time.</span><span>Sandwich Clicker <b>•</b> v1.0</span></footer>
   </div>
 
+  <dialog id="teamDialog" class="modal team-dialog">
+    <form method="dialog" class="modal-form">
+      <button class="modal-close" value="cancel" aria-label="Close">×</button>
+      <span class="eyebrow">SWITCH TEAMS</span>
+      <img class="team-dialog-art" id="teamDialogArt" src="" alt="">
+      <h2 id="teamDialogTitle">Switch teams?</h2>
+      <p id="teamDialogText"></p>
+      <div class="team-dialog-actions"><button class="secondary-button" value="cancel">Stay</button><button class="team-dialog-go" id="teamDialogGo" value="switch">Switch</button></div>
+    </form>
+  </dialog>
   <dialog id="settingsDialog" class="modal">
     <form method="dialog" class="modal-form">
       <button class="modal-close" aria-label="Close">×</button><span class="eyebrow">YOUR DELI</span><h2>Settings</h2><p>Make the deli feel like home.</p>

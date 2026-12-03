@@ -5,7 +5,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, writeBatch, serverTimestamp, collection, query, orderBy, limit, onSnapshot
+  getFirestore, doc, writeBatch, setDoc, serverTimestamp, collection, query, orderBy, limit, onSnapshot,
+  where, getAggregateFromServer, sum, count, getDocs, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -136,6 +137,85 @@ async function publishScores(force = false) {
   }
 }
 
+// ---------- Teams ----------
+// Each signed-in player has one teamMembers/{uid} doc holding the sandwiches they made for each team.
+// A team's score is the sum of everyone's contribution to it, so switching teams leaves old sandwiches behind.
+let lastTeamPublished = "";
+async function publishTeam(force = false) {
+  if (!uid) return;
+  const game = window.getGameState?.();
+  if (!game || (!game.team && !game.teamContrib.classic && !game.teamContrib.weird)) return;
+  const data = { name: playerName(), team: game.team || "classic",
+    classic: Math.floor(game.teamContrib.classic), weird: Math.floor(game.teamContrib.weird) };
+  if (!game.team) return; // contributions only exist once a team was picked
+  const fp = JSON.stringify(data);
+  if (!force && fp === lastTeamPublished) return;
+  try {
+    await setDoc(doc(db, "teamMembers", uid), { ...data, updatedAt: serverTimestamp() });
+    lastTeamPublished = fp;
+  } catch (error) {
+    console.error("Team update failed:", error);
+  }
+}
+
+async function loadTeamTotals() {
+  const col = collection(db, "teamMembers");
+  try {
+    // One sum per request: summing two fields together would need a composite index.
+    const [classicSum, weirdSum, classicN, weirdN] = await Promise.all([
+      getAggregateFromServer(col, { s: sum("classic") }),
+      getAggregateFromServer(col, { s: sum("weird") }),
+      getAggregateFromServer(query(col, where("team", "==", "classic")), { n: count() }),
+      getAggregateFromServer(query(col, where("team", "==", "weird")), { n: count() })
+    ]);
+    window.teamTotals = { classic: classicSum.data().s || 0, weird: weirdSum.data().s || 0,
+      members: { classic: classicN.data().n, weird: weirdN.data().n } };
+  } catch (error) {
+    console.error("Team totals failed:", error);
+    window.teamTotals = null;
+    window.teamStatus = error.code === "permission-denied"
+      ? "Team scores are offline (Firestore rules need updating)."
+      : "Team scores unavailable right now.";
+  }
+  window.renderTeams?.();
+}
+
+// Which team each listed player is on (looked up from teamMembers, cached for a minute).
+const teamOf = new Map();
+let teamLookupAt = 0, teamLookupBusy = false;
+async function lookupTeams() {
+  const ids = [...new Set(Object.values(boards).flatMap((b) => b.entries.map((e) => e.id)))];
+  const missing = ids.filter((id) => !teamOf.has(id));
+  if (teamLookupBusy || !ids.length || (!missing.length && Date.now() - teamLookupAt < 60_000)) return;
+  teamLookupBusy = true;
+  try {
+    for (let i = 0; i < ids.length; i += 30) {   // "in" queries take up to 30 ids
+      const snap = await getDocs(query(collection(db, "teamMembers"), where(documentId(), "in", ids.slice(i, i + 30))));
+      ids.slice(i, i + 30).forEach((id) => teamOf.set(id, null));
+      snap.forEach((d) => teamOf.set(d.id, d.data().team));
+    }
+    teamLookupAt = Date.now();
+    render();
+  } catch (error) {
+    if (error.code !== "permission-denied") console.error("Team lookup failed:", error);
+    ids.forEach((id) => teamOf.has(id) || teamOf.set(id, null));
+    teamLookupAt = Date.now();
+  } finally {
+    teamLookupBusy = false;
+  }
+}
+const TEAM_BADGE = { classic: { icon: "🍕", label: "Team Righteous" }, weird: { icon: "🍍", label: "Team Chaos" } };
+function teamBadge(team) {
+  const info = TEAM_BADGE[team];
+  if (!info) return null;
+  const badge = document.createElement("span");
+  badge.className = `team-badge ${team}`;
+  badge.textContent = info.icon;
+  badge.title = info.label;
+  badge.setAttribute("aria-label", info.label);
+  return badge;
+}
+
 // ---------- Rendering ----------
 function render() {
   const board = boards[selectedBoard];
@@ -162,7 +242,11 @@ function render() {
     rank.textContent = `${index + 1}.`;
 
     const name = document.createElement("span");
-    name.textContent = entry.data.name || "Guest";
+    name.className = "leader-name";
+    const team = mine ? window.getGameState?.().team : teamOf.get(entry.id);
+    const badge = teamBadge(team);
+    if (badge) name.append(badge);
+    name.append(entry.data.name || "Guest");
     if (mine) {
       const tag = document.createElement("small");
       tag.textContent = " (You)";
@@ -188,6 +272,7 @@ function listen(key) {
   const q = query(collection(db, board.collection), ...board.order, limit(LEADERBOARD_SIZE));
   onSnapshot(q, (snapshot) => {
     board.entries = snapshot.docs.map((d) => ({ id: d.id, data: d.data() }));
+    lookupTeams();
     board.status = "Live: top 10 players worldwide.";
     if (key === selectedBoard) render();
   }, (error) => {
@@ -222,10 +307,13 @@ onAuthStateChanged(auth, (user) => {
   updateNameLabels();
   updateAuthUI();
   render();
-  if (uid) publishScores(true);
+  if (uid) { publishScores(true); publishTeam(true); }
 });
 
-setInterval(() => { publishScores(); render(); }, PUBLISH_INTERVAL);
+setInterval(() => { publishScores(); publishTeam(); render(); }, PUBLISH_INTERVAL);
+loadTeamTotals();
+setInterval(loadTeamTotals, 30_000);
+window.addEventListener("teamchange", async () => { render(); await publishTeam(true); loadTeamTotals(); teamLookupAt = 0; lookupTeams(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") publishScores();
+  if (document.visibilityState === "hidden") { publishScores(); publishTeam(); }
 });

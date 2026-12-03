@@ -1,9 +1,69 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(userId) { return signedIn() && request.auth.uid == userId; }
+    function validName(name) { return name is string && name.size() > 0 && name.size() <= 40; }
+    // Big numbers are stored as plain digit strings, e.g. "123456789012345678901".
+    function validCount(value) { return value is string && value.matches('^(0|[1-9][0-9]*)$') && value.size() <= 300; }
+
+    // Each player's private save.
     match /users/{userId} {
-      // Allows anyone with a valid auto-generated Auth session to read/write only their own document
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
+    }
+
+    // The global upgrade pool everyone shares.
+    match /shared/team {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.resource.data.points is int
+        && request.resource.data.points >= 0
+        && request.resource.data.levels is map
+        && request.resource.data.lastActor == request.auth.uid;
+    }
+
+    // Top Sandwiches: anyone can read, players only write their own row.
+    match /sandwichLeaderboard/{userId} {
+      allow read: if true;
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['name', 'clicks', 'digits', 'updatedAt'])
+        && validName(request.resource.data.name)
+        && validCount(request.resource.data.clicks)
+        && request.resource.data.digits == request.resource.data.clicks.size()
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(userId);
+    }
+
+    // Top Rebirths: anyone can read, players only write their own row.
+    match /rebirthLeaderboard/{userId} {
+      allow read: if true;
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['name', 'rebirths', 'updatedAt'])
+        && validName(request.resource.data.name)
+        && request.resource.data.rebirths is int
+        && request.resource.data.rebirths >= 0
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(userId);
+    }
+
+    // Team Battle: one row per Google-signed-in player with the sandwiches they made for each team.
+    // Anyone can read (team totals, leaderboard badges); players only write their own row,
+    // and a team's contribution can never go down.
+    match /teamMembers/{userId} {
+      allow read: if true;
+      allow create, update: if isOwner(userId)
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.resource.data.keys().hasOnly(['name', 'team', 'classic', 'weird', 'updatedAt'])
+        && validName(request.resource.data.name)
+        && request.resource.data.team in ['classic', 'weird']
+        && request.resource.data.classic is int && request.resource.data.classic >= 0
+        && request.resource.data.weird is int && request.resource.data.weird >= 0
+        && (resource == null
+            || (request.resource.data.classic >= resource.data.classic
+                && request.resource.data.weird >= resource.data.weird))
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(userId);
     }
   }
 }
