@@ -1,30 +1,115 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sandwich Clicker</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5b93d">
+  <meta name="description" content="Build delicious sandwiches, unlock recipes, and grow your deli in Sandwich Clicker!">
+  <title>Sandwich Clicker — The Deli</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+  <script src="leaderboard.js" type="module"></script>
 </head>
 <body>
-<main class="dashboard">
-<header class="topbar">
-<button class="settings" type="button" title="Visual placeholder"><span aria-hidden="true">⚙</span> Settings</button>
-<button id="authButton" class="settings" type="button" style="font-size: 16px; padding: 10px 14px;">Sign in with Google</button>
-<div class="stats"><div class="counter-card"><img src="Images/Sandwich.png" alt="" width="64" height="64"><div><h1>Sandwiches</h1><div id="counter" aria-live="polite">0</div></div></div><div class="counter-card rebirth-counter"><div><div class="counter-label">Rebirths</div><div id="rebirthCount" aria-live="polite">0</div></div></div></div>
-</header>
-  <P>Hello World</P>
-<section class="game-panel" aria-label="Sandwich clicking area">
-<div class="sandwich-pattern" aria-hidden="true"><span>🥪</span><span>🥪</span><span>🥪</span><span>🥪</span><span>🥪</span><span>🥪</span></div>
-<div class="rays" aria-hidden="true"></div>
-<button id="sandwichButton" aria-label="Click the sandwich to earn sandwiches"><img src="Images/Sandwich.png" alt="Sandwich" draggable="false"></button>
-<p class="click-hint">Click the sandwich!</p>
-<p class="instructions">Each rebirth increases the sandwiches earned per click. Your progress saves automatically.</p>
-<div class="cheese-waves" aria-hidden="true"></div>
-</section>
-<section class="panel upgrades team"><h2>Team Global Upgrades</h2><div class="team-wallet">Shared Rebirth Points: <strong id="teamPoints">0</strong></div><p id="teamStatus" role="status">Connecting to the global pool…</p><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">↖</span><div class="upgrade-copy"><h3>Stronger Clicks</h3><p>Increases everyone’s sandwiches per click.</p></div><div class="upgrade-level">Level 12<strong>+120%</strong></div><button class="buy" type="button" aria-label="Stronger Clicks: visual placeholder"><span>25,000</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">⚙</span><div class="upgrade-copy"><h3>Kitchen Efficiency</h3><p>Increases everyone’s passive sandwich income.</p></div><div class="upgrade-level">Level 8<strong>+80%</strong></div><button class="buy" type="button" aria-label="Kitchen Efficiency: visual placeholder"><span>100,000</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">♟</span><div class="upgrade-copy"><h3>Team Motivation</h3><p>Increases all sandwich production.</p></div><div class="upgrade-level">Level 5<strong>+50%</strong></div><button class="buy" type="button" aria-label="Team Motivation: visual placeholder"><span>500,000</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">✦</span><div class="upgrade-copy"><h3>Crit Chance</h3><p>Connecting…</p></div><div class="upgrade-level">Level 0 / 20</div><button class="buy" type="button"><span>RP</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">◷</span><div class="upgrade-copy"><h3>Offline Earnings</h3><p>Connecting…</p></div><div class="upgrade-level">Level 0 / 20</div><button class="buy" type="button"><span>RP</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">×2</span><div class="upgrade-copy"><h3>Chance for 2× RP</h3><p>Connecting…</p></div><div class="upgrade-level">Level 0 / 20</div><button class="buy" type="button"><span>RP</span>Buy</button></article><p id="offlineStatus" role="status"></p></section><section class="panel leaderboard sandwich-board"><h2>Top Sandwiches</h2><ol id="sandwichLeaderboard"><li>Connecting…</li></ol><p id="sandwichLeaderboardStatus" role="status"></p></section><section class="panel leaderboard soup-board"><h2>Top Rebirths</h2><ol id="rebirthLeaderboard"><li>Connecting…</li></ol><p id="leaderboardStatus" role="status"></p></section><section class="panel upgrades personal"><h2>Your Personal Upgrades</h2><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">↖</span><div class="upgrade-copy"><h3>Click Power</h3><p>Increases your sandwiches per click.</p></div><div class="upgrade-level">Level 10<strong>+100%</strong></div><button class="buy" type="button" aria-label="Click Power: visual placeholder"><span>10,000</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">◴</span><div class="upgrade-copy"><h3>Auto Clicker</h3><p>Automatically clicks for you.</p></div><div class="upgrade-level">Level 6<strong>+6/s</strong></div><button class="buy" type="button" aria-label="Auto Clicker: visual placeholder"><span>50,000</span>Buy</button></article><article class="upgrade"><span class="upgrade-icon" aria-hidden="true">♣</span><div class="upgrade-copy"><h3>Luck</h3><p>Increases chance for rare boosts.</p></div><div class="upgrade-level">Level 4<strong>+20%</strong></div><button class="buy" type="button" aria-label="Luck: visual placeholder"><span>200,000</span>Buy</button></article></section><aside class="panel rebirth side-panel"><h2>Rebirth</h2><p id="rebirthDescription">Rebirth costs start at 100 sandwiches and increase by 50% each time. Sandwiches and all personal upgrades reset.</p><div class="progress-track" aria-label="Progress toward rebirth"><div id="progressBar"></div></div><div id="progressText">0 / 100 sandwiches</div><button id="rebirthButton" type="button">Rebirth — Increase Click Bonus</button><p class="rebirth-note" id="statusMessage" aria-live="polite">You need 100 sandwiches to unlock rebirth.</p></aside>
-<p id="saveStatus" role="status" style="margin:12px 20px;color:#172033;font-weight:700">Connecting to cloud save…</p>
-</main>
-  <script type="module" src="script.js"></script>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Sandwich Clicker home">
+        <span class="brand-mark" aria-hidden="true">🥪</span>
+        <span><small>THE DELI</small><strong>Sandwich Clicker</strong></span>
+      </a>
+      <div class="top-stats">
+        <div class="top-stat"><span class="top-stat-icon">🥪</span><span><small>Sandwiches</small><strong id="sandwichCount">0</strong></span></div>
+        <div class="top-stat"><span class="top-stat-icon">↻</span><span><small>Rebirths</small><strong id="rebirthCount">0</strong></span></div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" id="settingsButton" title="Settings" aria-label="Settings">⚙</button>
+        <button class="profile-button" id="profileButton"><span class="avatar">👤</span><span id="profileButtonLabel">Player</span></button>
+      </div>
+    </header>
+
+    <main class="dashboard" id="top">
+      <aside class="left-column">
+        <section class="panel upgrade-panel">
+          <div class="panel-heading"><span class="heading-icon">⚡</span><div><h2>Personal Upgrades</h2><p>Build a better deli</p></div></div>
+          <div class="upgrade-list" id="upgradeList" aria-live="polite"></div>
+          <p class="panel-footnote">All upgrades reset when you rebirth.</p>
+        </section>
+        <section class="panel lifetime-panel">
+          <div class="panel-heading"><span class="heading-icon">🏆</span><div><h2>Lifetime Stats</h2><p>Your deli legacy</p></div></div>
+          <div class="lifetime-row"><span>Total sandwiches made</span><strong id="lifetimeSandwiches">0</strong></div>
+          <div class="lifetime-row"><span>Total rebirths</span><strong id="lifetimeRebirths">0</strong></div>
+          <div class="lifetime-row"><span>Current production</span><strong id="productionRate">0 / sec</strong></div>
+        </section>
+      </aside>
+
+      <section class="center-column">
+        <section class="panel sandwich-panel">
+          <div class="panel-heading center-heading"><div><span class="eyebrow">FRESH FROM THE DELI</span><h2 id="currentSandwichName">Classic Turkey Sandwich</h2><p id="currentSandwichAbility">Deli Favorite · +5% production</p></div><span class="live-pill"><i></i> OPEN</span></div>
+          <div class="deli-stage" id="deliStage">
+            <div class="stage-glow"></div>
+            <div class="ingredient-rain" id="ingredientRain" aria-hidden="true"></div>
+            <div class="assembly-area" id="assemblyArea" aria-label="Your sandwich being assembled">
+              <div class="assembled-sandwich" id="assembledSandwich"></div>
+            </div>
+            <div class="floating-gain" id="floatingGain" aria-hidden="true"></div>
+            <button class="sandwich-button" id="sandwichButton" aria-label="Click to make a sandwich">
+              <span class="click-hint">CLICK TO MAKE A SANDWICH</span>
+            </button>
+            <div class="stage-counter"><span>PER CLICK</span><strong id="perClick">1</strong></div>
+          </div>
+          <div class="rebirth-strip">
+            <div class="rebirth-progress-copy"><div><strong>Next Rebirth</strong><span id="rebirthHint">50 sandwiches to go</span></div><strong id="progressText">0 / 50</strong></div>
+            <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+            <div class="rebirth-actions"><span id="progressCaption">Make sandwiches to grow your deli.</span><button class="rebirth-button" id="rebirthButton" disabled>↻ REBIRTH</button></div>
+          </div>
+        </section>
+
+        <section class="panel collection-panel">
+          <div class="panel-heading"><span class="heading-icon">📖</span><div><h2>Your Sandwich Collection</h2><p>One equipped ability at a time</p></div><span class="collection-count" id="collectionCount">1 / 13 unlocked</span></div>
+          <div class="sandwich-collection" id="sandwichCollection"></div>
+        </section>
+      </section>
+
+      <aside class="right-column">
+        <section class="panel ability-panel">
+          <div class="panel-heading"><span class="heading-icon">✨</span><div><h2>Equipped Ability</h2><p>Your active sandwich bonus</p></div></div>
+          <div class="ability-card" id="abilityCard"></div>
+        </section>
+        <section class="panel leaderboard-panel">
+          <div class="panel-heading"><span class="heading-icon">🥇</span><div><h2>Deli Leaderboards</h2><p>Top sandwich makers</p></div></div>
+          <div class="leader-tabs" role="tablist"><button class="leader-tab active" data-board="sandwiches" role="tab">Sandwiches</button><button class="leader-tab" data-board="rebirths" role="tab">Rebirths</button></div>
+          <div class="leader-me"><span class="leader-rank" id="myRank">–</span><span>You <small id="myRankNote">Sign in to compete</small></span><strong id="myScore">0</strong></div>
+          <ol class="leader-list" id="leaderList"><li class="leader-empty">Connecting to the online leaderboard…</li></ol>
+          <p class="leaderboard-status" id="leaderboardStatus">Connecting to the online leaderboard…</p>
+        </section>
+        <section class="panel account-panel">
+          <div class="panel-heading"><span class="heading-icon">👤</span><div><h2>Player Account</h2><p id="accountStatus">Local game mode</p></div></div>
+          <div class="account-form">
+            <input type="text" id="playerNameInput" maxlength="40" placeholder="Leaderboard name" autocomplete="nickname" aria-label="Leaderboard name">
+            <button class="google-button" id="authButton" type="button">Sign in with Google</button>
+            <p class="leaderboard-status" id="authStatus">Sign in with Google to put your scores on the leaderboards.</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+    <footer><span>🥪 Made fresh, one click at a time.</span><span>Sandwich Clicker <b>•</b> v1.0</span></footer>
+  </div>
+
+  <dialog id="settingsDialog" class="modal">
+    <form method="dialog" class="modal-form">
+      <button class="modal-close" aria-label="Close">×</button><span class="eyebrow">YOUR DELI</span><h2>Settings</h2><p>Make the deli feel like home.</p>
+      <label class="setting-option"><span><strong>🌙 Dark Mode</strong><small>Switch to the evening shift.</small></span><input type="checkbox" id="darkModeToggle"><span class="toggle-track"></span></label>
+      <label class="setting-option"><span><strong>🔊 Sound Effects</strong><small>Play a little sound when you make a sandwich.</small></span><input type="checkbox" id="soundToggle" checked><span class="toggle-track"></span></label>
+      <div class="settings-note">Your progress saves automatically in this browser. Sign in with Google to put your scores on the online leaderboards.</div>
+      <button class="secondary-button danger-button" id="resetAllButton" type="button">Reset ALL progress</button>
+    </form>
+  </dialog>
+  <dialog id="profileDialog" class="modal">
+    <form method="dialog" class="modal-form"><button class="modal-close" aria-label="Close">×</button><span class="eyebrow">PLAYER PROFILE</span><h2 id="profileTitle">Welcome, Player!</h2><p>Your deli progress at a glance.</p><div class="profile-stats"><span>Lifetime sandwiches<strong id="profileSandwiches">0</strong></span><span>Lifetime rebirths<strong id="profileRebirths">0</strong></span></div></form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
