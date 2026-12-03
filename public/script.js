@@ -125,14 +125,17 @@ function buySandwich(id){
 }
 function upgradeCap(def){return def.cap||20;}
 function upgradeCost(def){const level=game.upgrades[def.id];const ownDiscount=game.upgrades.wholesale*.01;const sandwichDiscount=currentRecipe().id==='reuben'?.05:0;const discount=def.id==='wholesale'?sandwichDiscount:Math.min(.20,ownDiscount+sandwichDiscount);return Math.ceil(def.base*Math.pow(1.22,level)*(1-discount));}
-function globalMultiplier(){let m=1+(game.rebirths*.02)+(game.upgrades.fresh*.01);const id=currentRecipe().id;if(id==='classic-turkey')m*=1.05;if(id==='roast-beef')m*=1.15;if(id==='veggie')m*=1.15;if(id==='pulled-pork'&&Date.now()<game.bbqEndsAt)m*=1.25;return m;}
+// Rebirths give +2% each, up to +100% (50 rebirths). Uncapped, it snowballed into trillions.
+const REBIRTH_BONUS_CAP=1;
+function rebirthBonus(){return Math.min(REBIRTH_BONUS_CAP,game.rebirths*.02);}
+function globalMultiplier(){let m=1+rebirthBonus()+(game.upgrades.fresh*.01);const id=currentRecipe().id;if(id==='classic-turkey')m*=1.05;if(id==='roast-beef')m*=1.15;if(id==='veggie')m*=1.15;if(id==='pulled-pork'&&Date.now()<game.bbqEndsAt)m*=1.25;return m;}
 function passiveRate(){let rate=game.upgrades.auto*baseClick();const id=currentRecipe().id;if(id==='italian')rate*=1.12;if(id==='burrito')rate*=1.15;if(id==='tuna')rate*=1.65;return rate*globalMultiplier();}
 // Deli Staff: every finished sandwich pays this much extra.
 function staffBonus(){return 1+game.upgrades.staff*.10;}
 function baseClick(){return 1+game.upgrades.strength;}
 function effectiveCritChance(){let chance=game.upgrades.luck*.01;if(currentRecipe().id==='veggie'||currentRecipe().id==='quesadilla')chance+=.05;return Math.min(.5,chance);}
 function criticalMultiplier(){return 2+game.upgrades.critical*.1;}
-function rebirthRequirement(){return 50*(game.rebirths+1);}
+function rebirthRequirement(){return 50*(game.rebirths+1)**2;}
 function format(n){if(!Number.isFinite(n))return '0';if(n<1000000)return Math.floor(n).toLocaleString();const units=['K','M','B','T','Qa','Qi'];let u=-1;while(n>=1000&&u<units.length-1){n/=1000;u++;}return `${n.toFixed(n>=100?0:n>=10?1:2)}${units[u]}`;}
 function formatRate(n){if(!Number.isFinite(n))return '0';return n<1000?Number(n).toFixed(n%1?1:0):format(n);}
 function showToast(message){const node=$('toast');if(!node)return;node.textContent=message;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),2400);}
@@ -272,8 +275,13 @@ function earn(amount,source='passive'){
   const value=Math.max(0,Math.floor(amount));if(!value)return;
   game.sandwiches+=value;game.lifetimeSandwiches+=value;updateDisplay();saveGame();
 }
+// At most 20 clicks count per second, so click macros or a held key can't flood the game.
+const MAX_CLICKS_PER_SECOND=20;const recentClicks=[];
 function clickSandwich(){
   const now=Date.now();
+  while(recentClicks.length&&now-recentClicks[0]>=1000)recentClicks.shift();
+  if(recentClicks.length>=MAX_CLICKS_PER_SECOND)return;
+  recentClicks.push(now);
   if(now-game.lastClickAt>5000)game.comboClicks=0;
   game.comboClicks++;game.totalClicks++;game.lastClickAt=now;
   let amount=baseClick()*globalMultiplier();
@@ -301,7 +309,7 @@ function buyUpgrade(id){
   const cost=upgradeCost(def);if(game.sandwiches<cost){showToast('Not enough sandwiches for that upgrade.');return;}
   game.sandwiches-=cost;game.upgrades[id]++;saveGame();updateDisplay();showToast(`${def.name} upgraded to Level ${game.upgrades[id]}!`);
 }
-function doRebirth(){const goal=rebirthRequirement();if(game.sandwiches<goal)return;game.sandwiches=0;game.pending=0;assemblyStep=0;sandwichDone=false;assemblyRun++;$('assembledSandwich').innerHTML='';game.rebirths++;game.lifetimeRebirths=game.rebirths;game.rebirthPoints++;game.upgrades={strength:0,auto:0,luck:0,critical:0,staff:0,combo:0,fresh:0,wholesale:0};game.comboClicks=0;game.bbqLastUsed=Date.now();game.bbqEndsAt=0;saveGame();updateDisplay();showToast(`Rebirth ${game.rebirths} complete! +1 rebirth point to spend on sandwiches.`);}
+function doRebirth(){const goal=rebirthRequirement();if(game.sandwiches<goal)return;game.sandwiches=0;game.pending=0;assemblyStep=0;sandwichDone=false;assemblyRun++;$('assembledSandwich').innerHTML='';game.rebirths++;game.lifetimeRebirths=game.rebirths;game.rebirthPoints++;game.upgrades={strength:0,auto:0,luck:0,critical:0,staff:0,combo:0,fresh:0,wholesale:0};game.comboClicks=0;game.bbqLastUsed=Date.now();game.bbqEndsAt=0;saveGame();updateDisplay();showToast(`Rebirth ${game.rebirths} complete! +1 rebirth point${game.rebirths<=50?` and +2% production (now +${Math.round(rebirthBonus()*100)}%)`:''}.`);}
 function applyOfflineEarnings(){
   const now=Date.now(),then=game.lastSeen||now,elapsed=Math.max(0,Math.min(OFFLINE_CAP_SECONDS,(now-then)/1000));
   if(elapsed<10)return 0;
