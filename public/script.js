@@ -30,7 +30,7 @@ const recipes = [
   { id:'taco', name:'Taco', fullName:'Crunchy Taco', cost:6, team:'weird', ability:'Taco Tuesday', description:'Every 60th manual click triggers a bonus worth 10× your normal click payout.', ingredients:['taco_shell','ground_beef','shredded_lettuce','diced_tomato','shredded_cheese'] },
   { id:'burrito', name:'Burrito', fullName:'Loaded Burrito', cost:9, team:'weird', ability:'Big Wrap', description:'Autoclicker production increases by 15%.', ingredients:['flour_tortilla','rice','refried_beans','ground_beef','pico_de_gallo','shredded_cheese'] },
   { id:'quesadilla', name:'Quesadilla', fullName:'Chicken Quesadilla', cost:12, team:'weird', ability:'Cheese Pull', description:'Critical click chance increases by 5 percentage points.', ingredients:['flour_tortilla','shredded_cheese','grilled_chicken','shredded_cheese','flour_tortilla'] },
-  { id:'hawaiian-pizza', name:'Hawaiian Pizza', fullName:'Hawaiian Pizza', cost:15, team:'weird', ability:'Sweet & Salty', description:'Every finished sandwich has a 20% chance to pay out double.', ingredients:['pizza_crust','pizza_sauce','mozzarella','pizza_ham','pineapple'] }
+  { id:'hawaiian-pizza', name:'Pineapple Pizza', fullName:'Pineapple on Pizza 🍍', cost:15, team:'weird', ability:'Fight Me', description:'Every finished sandwich has a 20% chance to pay out double.', ingredients:['pizza_crust','pizza_sauce','mozzarella','pizza_ham','pineapple'] }
 ];
 const TEAMS={
   classic:{name:'Team Righteous',short:'Righteous',icon:'🍕',img:'assets/teams/righteous.png',blurb:'Defenders of the true sandwich. Bread on both sides.'},
