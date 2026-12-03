@@ -411,23 +411,47 @@ function joinTeam(team,confirmed){
   window.dispatchEvent(new Event('teamchange'));
   showToast(gift?`Welcome to ${TEAMS[team].name}! Your free ${gift.name} is equipped. ${TEAMS[team].icon}`:`Welcome to ${TEAMS[team].name}! ${TEAMS[team].icon}`);
 }
-// Scores count up instead of jumping, so changes are noticed.
-const shownTotals={classic:null,weird:null,all:null};let lastLeader=null;
-function countUp(el,team,to){
-  const from=shownTotals[team];shownTotals[team]=to;
-  if(from===null||from===to){el.textContent=format(to);return;}
-  const start=performance.now(),dur=900;
-  const step=t=>{const k=Math.min(1,(t-start)/dur),e=1-Math.pow(1-k,3);el.textContent=format(Math.round(from+(to-from)*e));if(k<1)requestAnimationFrame(step);};
-  requestAnimationFrame(step);
-  el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');
+// Live team totals between server fetches (every 30s). Nothing extra is read from or written to the database:
+// - your own finished sandwiches are added to your team straight away
+// - each team keeps climbing at the pace it had between the last two fetches
+// - the shown number never goes backwards (unless an estimate ran far ahead of the real total)
+const live={server:null,at:0,rate:{classic:0,weird:0},own:{classic:0,weird:0},shown:{classic:0,weird:0},ready:false};
+let lastLeader=null;
+function syncLive(t){
+  if(!t||t===live.server)return;
+  const now=performance.now();
+  if(live.server){
+    const dt=(now-live.at)/1000;
+    if(dt>=5)['classic','weird'].forEach(team=>{
+      const mine=Math.max(0,game.teamContrib[team]-live.own[team]);
+      const pace=Math.max(0,(t[team]-live.server[team]-mine)/dt);
+      live.rate[team]=live.ready?live.rate[team]*.4+pace*.6:pace;
+    });
+    if(dt>=5)live.ready=true;
+  }
+  live.server=t;live.at=now;live.own={...game.teamContrib};
 }
+function liveTotals(){
+  const t=live.server;if(!t)return null;
+  const el=Math.min(45,(performance.now()-live.at)/1000),out={};
+  ['classic','weird'].forEach(team=>{
+    const target=t[team]+live.rate[team]*el+Math.max(0,game.teamContrib[team]-live.own[team]);
+    let v=Math.max(live.shown[team],target);
+    if(v>target*1.1+1000)v=target; // estimate ran far ahead: snap back to the real number
+    live.shown[team]=v;out[team]=Math.floor(v);
+  });
+  return out;
+}
+function setTotal(el,v){const txt=format(v);if(el.textContent===txt)return;const grew=el.dataset.v!==undefined&&v>Number(el.dataset.v);el.textContent=txt;el.dataset.v=v;if(grew&&!el.classList.contains('bump')){el.classList.add('bump');setTimeout(()=>el.classList.remove('bump'),500);}}
 function renderTeams(){
-  const t=window.teamTotals||null,banner=$('battleBanner');
+  const server=window.teamTotals||null,banner=$('battleBanner');
+  syncLive(server);
+  const lt=server?liveTotals():null,t=server&&lt?{...server,...lt}:null;
   ['classic','weird'].forEach(team=>{
     const card=$(`team-${team}`);if(!card)return;
     card.classList.toggle('mine',game.team===team);
     const total=$(`total-${team}`);
-    if(t)countUp(total,team,t[team]);else total.textContent='–';
+    if(t)setTotal(total,t[team]);else{total.textContent='–';delete total.dataset.v;}
     card.querySelector('.team-members').textContent=t?`${t.members[team]} player${t.members[team]===1?'':'s'}`:'';
     card.querySelector('.team-mine').textContent=game.teamContrib[team]?`You made ${format(game.teamContrib[team])}`:'';
     const btn=card.querySelector('button');
@@ -443,7 +467,7 @@ function renderTeams(){
   $('brandTag').textContent=game.team?`${TEAMS[game.team].name.toUpperCase()} DELI`:'THE DELI';
   if(banner){banner.classList.toggle('no-team',!game.team);banner.dataset.team=game.team||'';}
   const a=t?t.classic:0,b=t?t.weird:0,share=a+b?a/(a+b)*100:50;
-  const tot=$('battleTotal');if(tot){if(t)countUp(tot,'all',a+b);else tot.textContent='–';}
+  const tot=$('battleTotal');if(tot){if(t)tot.textContent=format(a+b);else tot.textContent='–';}
   const lead=$('teamLead');
   if(lead){
     if(!t)lead.textContent=window.teamStatus||'Loading team scores…';
@@ -471,6 +495,8 @@ function renderTeams(){
   }
 }
 window.renderTeams=renderTeams;
+// Tick the battle strip twice a second so totals climb smoothly.
+setInterval(()=>{if(!document.hidden&&window.teamTotals)renderTeams();},500);
 function equipSandwich(id){if(!isUnlocked(id))return;game.equipped=id;preloadRecipe(currentRecipe());assemblyStep=0;sandwichDone=false;assemblyRun++;$('assembledSandwich').innerHTML='';saveGame();updateDisplay();showToast(`${currentRecipe().fullName} equipped!`);}
 function renderAbility(){
   const recipe=currentRecipe();$('currentSandwichName').textContent=recipe.fullName;$('currentSandwichAbility').textContent=`${recipe.ability} · ${recipe.description}`;
