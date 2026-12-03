@@ -7,7 +7,6 @@
 const SAVE_KEY = 'sandwichClickerSave_v3';
 const LEGACY_KEYS = ['sandwichClickerSave_v2', 'sandwichClickerSave_v1'];
 const THEME_KEY = 'sandwichClickerTheme';
-const OFFLINE_CAP_SECONDS = 8 * 60 * 60;
 const ASSET = 'assets/ingredients/';
 const $ = (id) => document.getElementById(id);
 
@@ -263,7 +262,7 @@ function autoBuilders(){return game.upgrades.auto;}
 // Saving to localStorage on every click is wasted work; batch it.
 let saveTimer=null;
 function queueSave(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveGame();},1500);}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame();else{updateClickDisplay();renderTeams();}});
 window.addEventListener('pagehide',()=>saveGame());
 function rainIngredients(ids){const stage=$('ingredientRain');ids.forEach((id,i)=>{const img=document.createElement('img');img.className='rain-ingredient';img.src=`${ASSET}${id}.png`;img.style.left=`${30+Math.random()*40}%`;img.style.animationDelay=`${i*60}ms`;stage.appendChild(img);setTimeout(()=>img.remove(),1300);});}
 function floatGain(amount,critical){const node=$('floatingGain');node.textContent=`+${format(amount)}${critical?' CRITICAL!':''}${game.team?` ${TEAMS[game.team].icon}`:''}`;node.classList.remove('gain-pop');cancelAnimationFrame(gainFrame);gainFrame=requestAnimationFrame(()=>node.classList.add('gain-pop'));}
@@ -308,13 +307,6 @@ function buyUpgrade(id){
   game.sandwiches-=cost;game.upgrades[id]++;saveGame();updateDisplay();showToast(`${def.name} upgraded to Level ${game.upgrades[id]}!`);
 }
 function doRebirth(){const goal=rebirthRequirement();if(game.sandwiches<goal)return;game.sandwiches=0;game.pending=0;assemblyStep=0;sandwichDone=false;assemblyRun++;$('assembledSandwich').innerHTML='';game.rebirths++;game.lifetimeRebirths=game.rebirths;game.rebirthPoints++;game.upgrades={strength:0,auto:0,luck:0,critical:0,staff:0,combo:0,fresh:0,wholesale:0};game.comboClicks=0;game.bbqLastUsed=Date.now();game.bbqEndsAt=0;saveGame();updateDisplay();showToast(`Rebirth ${game.rebirths} complete! +1 rebirth point${game.rebirths<=50?` and +2% production (now +${Math.round(rebirthBonus()*100)}%)`:''}.`);}
-function applyOfflineEarnings(){
-  const now=Date.now(),then=game.lastSeen||now,elapsed=Math.max(0,Math.min(OFFLINE_CAP_SECONDS,(now-then)/1000));
-  if(elapsed<10)return 0;
-  const earned=Math.floor(passiveRate()*elapsed*staffBonus());
-  if(earned>0){game.sandwiches+=earned;game.lifetimeSandwiches+=earned;creditTeam(earned);}
-  return earned;
-}
 
 function renderUpgrades(){
   const root=$('upgradeList');root.innerHTML='';
@@ -549,8 +541,6 @@ $('resetAllButton').addEventListener('click',()=>{if(!confirm('Reset EVERYTHING?
 
 // Apply theme.
 try{applyTheme(localStorage.getItem(THEME_KEY)==='dark');}catch(e){applyTheme(false);}
-const offlineEarned=applyOfflineEarnings();
-if(offlineEarned>0)showToast(`Welcome back! Your deli made ${format(offlineEarned)} sandwiches while you were away.`);
 window.getGameState=()=>game;
 updateDisplay();saveGame();
 preloadRecipe(currentRecipe());renderTeams();
@@ -562,11 +552,21 @@ setTimeout(function autoBuild(){
 },1000);
 
 // Passive production loop. Fractional production is accumulated instead of discarded.
+// Nothing is earned while the page is closed. With the tab open in the background, the autoclicker
+// earns 40% and pays straight in (sandwiches aren't built while hidden). Browsers only run this about
+// once a minute in background tabs, so gaps up to 70s count; longer gaps (computer asleep) don't.
+const BACKGROUND_RATE=.4;
 let passiveRemainder=0,lastTick=Date.now();
 setInterval(()=>{
-  const now=Date.now(),dt=Math.min(2,(now-lastTick)/1000);lastTick=now;
-  const raw=passiveRate()*dt+passiveRemainder;const whole=Math.floor(raw);passiveRemainder=raw-whole;
-  if(whole>0){game.pending+=whole;updateClickDisplay();}
+  const now=Date.now(),gap=(now-lastTick)/1000;lastTick=now;
+  if(document.hidden){
+    const raw=passiveRate()*Math.min(70,gap)*BACKGROUND_RATE*staffBonus()*underdogBonus()+passiveRemainder;
+    const whole=Math.floor(raw);passiveRemainder=raw-whole;
+    if(whole>0){game.sandwiches+=whole;game.lifetimeSandwiches+=whole;creditTeam(whole);}
+  }else{
+    const raw=passiveRate()*Math.min(2,gap)+passiveRemainder;const whole=Math.floor(raw);passiveRemainder=raw-whole;
+    if(whole>0){game.pending+=whole;updateClickDisplay();}
+  }
   if(currentRecipe().id==='pulled-pork'&&now-game.bbqLastUsed>=300000){game.bbqLastUsed=now;game.bbqEndsAt=now+30000;showToast('BBQ Rush activated! +25% production for 30 seconds.');saveGame();}
   if(now-game.lastSeen>15000)saveGame();
 },1000);
