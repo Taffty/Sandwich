@@ -16,6 +16,9 @@ const el = {
 let game = loadGame();
 let toastTimer;
 
+// Lets leaderboard.js read the current stats to publish them online.
+window.getGameState = () => game;
+
 function freshGame() {
   return { sandwiches: 0, rebirths: 0, upgrades: { double: 0, auto: 0, luck: 0 } };
 }

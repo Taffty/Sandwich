@@ -88,6 +88,14 @@ h1 { font-size:23px; line-height:1.15; font-weight:900; }
 .leader-name small { display:block; color:var(--muted); font-size:9px; font-weight:600; }
 .leader-row > strong { font-size:13px; }
 .leader-empty { margin-top:11px; color:#99948a; font-size:9px; line-height:1.4; }
+.leader-list { margin:0; padding:0; list-style:none; }
+.leader-list .leader-row { margin-top:8px; }
+.leader-list .leader-empty { margin-top:11px; }
+.leader-row.is-me { border-color:var(--yellow-dark); }
+.leader-name { min-width:0; overflow-wrap:anywhere; }
+.name-field { display:block; margin:0 0 15px; }
+.name-field strong { display:block; margin-bottom:6px; font-size:13px; }
+.name-field input { width:100%; padding:9px 11px; border:2px solid var(--ink); border-radius:9px; background:var(--paper); color:var(--ink); font:inherit; }
 footer { display:flex; justify-content:space-between; gap:12px; padding:20px 5px 5px; color:#8a806a; font-size:10px; }
 footer b { color:var(--yellow-dark); }
 .modal { width:min(92vw,390px); padding:25px; border:2px solid var(--ink); border-radius:17px; box-shadow:5px 5px 0 var(--ink); }
