@@ -54,7 +54,7 @@ function freshGame(){
   return { sandwiches:0, rebirths:0, lifetimeSandwiches:0, lifetimeRebirths:0,
     upgrades:{strength:0,auto:0,luck:0,critical:0,staff:0,combo:0,fresh:0,wholesale:0},
     equipped:'classic-turkey', totalClicks:0, comboClicks:0, lastClickAt:0, lastSeen:Date.now(),
-    sound:true, bbqLastUsed:Date.now(), bbqEndsAt:0, pending:0,
+    bbqLastUsed:Date.now(), bbqEndsAt:0, pending:0,
     rebirthPoints:0, owned:['classic-turkey'], team:null, teamContrib:{classic:0,weird:0} };
 }
 function canEquipFor(g,id){const r=recipes.find(x=>x.id===id);return !!r&&g.owned.includes(id)&&(!r.team||r.team===g.team);}
@@ -81,7 +81,6 @@ function sanitizeGame(raw){
   g.comboClicks=finiteInt(raw.comboClicks,0,100000);
   g.lastClickAt=finiteInt(raw.lastClickAt);
   g.lastSeen=finiteInt(raw.lastSeen,0,Date.now());
-  g.sound=raw.sound!==false;
   g.bbqLastUsed=finiteInt(raw.bbqLastUsed,0,Date.now());
   g.bbqEndsAt=finiteInt(raw.bbqEndsAt);
   g.pending=finiteInt(raw.pending);
@@ -103,7 +102,7 @@ function loadGame(){
 }
 let game=loadGame();
 let toastTimer=null, assemblyStep=0;
-let clickAudioContext=null, lastSoundAt=0, gainFrame=0;
+let gainFrame=0;
 
 function saveGame(){
   game.lastSeen=Date.now();
@@ -136,28 +135,24 @@ function baseClick(){return 1+game.upgrades.strength;}
 function effectiveCritChance(){let chance=game.upgrades.luck*.01;if(currentRecipe().id==='veggie'||currentRecipe().id==='quesadilla')chance+=.05;return Math.min(.5,chance);}
 function criticalMultiplier(){return 2+game.upgrades.critical*.1;}
 function rebirthRequirement(){return 50*(game.rebirths+1)**2;}
-function format(n){if(!Number.isFinite(n))return '0';if(n<1000000)return Math.floor(n).toLocaleString();const units=['K','M','B','T','Qa','Qi'];let u=-1;while(n>=1000&&u<units.length-1){n/=1000;u++;}return `${n.toFixed(n>=100?0:n>=10?1:2)}${units[u]}`;}
+// One shared formatter: toLocaleString() builds a new one on every call and was a top cost while playing.
+const NUM=new Intl.NumberFormat();
+function format(n){if(!Number.isFinite(n))return '0';if(n<1000000)return NUM.format(Math.floor(n));const units=['K','M','B','T','Qa','Qi'];let u=-1;while(n>=1000&&u<units.length-1){n/=1000;u++;}return `${n.toFixed(n>=100?0:n>=10?1:2)}${units[u]}`;}
 function formatRate(n){if(!Number.isFinite(n))return '0';return n<1000?Number(n).toFixed(n%1?1:0):format(n);}
 function showToast(message){const node=$('toast');if(!node)return;node.textContent=message;node.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.remove('show'),2400);}
-function playClickSound(){
-  if(!game.sound)return;
-  const now=performance.now();if(now-lastSoundAt<38)return;lastSoundAt=now;
-  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-    clickAudioContext ||= new C();const ctx=clickAudioContext;if(ctx.state==='suspended')ctx.resume();
-    const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';
-    osc.frequency.setValueAtTime(520,ctx.currentTime);osc.frequency.exponentialRampToValueAtTime(260,ctx.currentTime+.075);
-    gain.gain.setValueAtTime(.045,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.085);
-    osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.09);
-  }catch(e){}
-}
 
 const SAUCES=new Set(['mustard_drizzle','mayo','mustard','deli_mustard','white_mustard','pesto','bbq','peanut_butter','grape_jelly','salt_pepper']);
 const isBread=(id)=>id.includes('bread')||id==='sub_roll'||id.endsWith('bun')||id==='flour_tortilla'||id==='taco_shell';
 // Each layer is drawn large and overlapped so only a band of the ones below shows, like a real stack.
 // Tall recipes (e.g. the Club) get a smaller step/box so the whole stack fits on the stage.
+// Stage size and finished-stack geometry are measured once and reused; reading layout on every
+// sandwich forced the browser to recalculate the page mid-frame. Both reset when the window resizes.
+let areaSize=null;const stackGeom=new Map();
+window.addEventListener('resize',()=>{areaSize=null;stackGeom.clear();});
 function stackLayout(recipe){
   const area=document.querySelector('.assembly-area');
-  const w=(area&&area.clientWidth)||500,h=(area&&area.clientHeight)||420,n=recipe.ingredients.length;
+  if(!areaSize&&area)areaSize={w:area.clientWidth,h:area.clientHeight};
+  const w=(areaSize&&areaSize.w)||500,h=(areaSize&&areaSize.h)||420,n=recipe.ingredients.length;
   // Each layer shows ~24% of its height above the one below it.
   let boxH=Math.min(h/(1+.24*(n-1)),(Math.min(w*.8,460))*.62);
   const boxW=boxH/.62,step=n>1?Math.min(boxH*.24,(h-boxH)/(n-1)):0;
@@ -240,7 +235,10 @@ function showFinal(root,recipe){
   const art=preloadFinal(recipe);
   const go=()=>{
     if(run!==assemblyRun)return;
-    const rootBox=root.getBoundingClientRect(),boxes=layers.map(drawnRect);
+    const key=`${recipe.id}|${root.style.getPropertyValue('--box-w')}|${root.style.getPropertyValue('--step')}|${layers.length}`;
+    let g=stackGeom.get(key);
+    if(!g){const rb=root.getBoundingClientRect();g={rb,boxes:layers.map(drawnRect).map(b=>({left:b.left-rb.left,right:b.right-rb.left,top:b.top-rb.top,bottom:b.bottom-rb.top}))};if(layers.every(l=>l.naturalWidth))stackGeom.set(key,g);}
+    const rootBox={left:0,top:0},boxes=g.boxes;
     const left=Math.min(...boxes.map(b=>b.left)),right=Math.max(...boxes.map(b=>b.right));
     const top=Math.min(...boxes.map(b=>b.top)),bottom=Math.max(...boxes.map(b=>b.bottom));
     const ratio=art.naturalHeight/art.naturalWidth||.8;
@@ -299,7 +297,7 @@ function clickSandwich(){
   // Update only the live counters on manual clicks; rebuilding every upgrade and collection card
   // on every rapid click was causing avoidable DOM work and animation stutter.
   game.pending+=amount;if(critical)pendingCritical=true;
-  playClickSound();advanceSandwich();
+  advanceSandwich();
   if(id==='pulled-pork'&&now-game.bbqLastUsed>=300000){game.bbqLastUsed=now;game.bbqEndsAt=now+30000;showToast('BBQ Rush activated! +25% production for 30 seconds.');}
   updateClickDisplay();queueSave();
 }
@@ -443,6 +441,8 @@ function liveTotals(){
   return out;
 }
 function setTotal(el,v){const txt=format(v);if(el.textContent===txt)return;const grew=el.dataset.v!==undefined&&v>Number(el.dataset.v);el.textContent=txt;el.dataset.v=v;if(grew&&!el.classList.contains('bump')){el.classList.add('bump');setTimeout(()=>el.classList.remove('bump'),500);}}
+// Only touch the page when text actually changes (this runs twice a second).
+function setText(el,txt){if(el&&el.textContent!==txt)el.textContent=txt;}
 function renderTeams(){
   const server=window.teamTotals||null,banner=$('battleBanner');
   syncLive(server);
@@ -451,30 +451,33 @@ function renderTeams(){
     const card=$(`team-${team}`);if(!card)return;
     card.classList.toggle('mine',game.team===team);
     const total=$(`total-${team}`);
-    if(t)setTotal(total,t[team]);else{total.textContent='–';delete total.dataset.v;}
-    card.querySelector('.team-members').textContent=t?`${t.members[team]} player${t.members[team]===1?'':'s'}`:'';
-    card.querySelector('.team-mine').textContent=game.teamContrib[team]?`You made ${format(game.teamContrib[team])}`:'';
+    if(t)setTotal(total,t[team]);else{setText(total,'–');delete total.dataset.v;}
+    setText(card.querySelector('.team-members'),t?`${t.members[team]} player${t.members[team]===1?'':'s'}`:'');
+    setText(card.querySelector('.team-mine'),game.teamContrib[team]?`You made ${format(game.teamContrib[team])}`:'');
     const btn=card.querySelector('button');
-    btn.textContent=game.team===team?'✔ Yours':game.team?'Switch':'Join';
-    btn.disabled=game.team===team;
+    setText(btn,game.team===team?'✔ Yours':game.team?'Switch':'Join');
+    if(btn.disabled!==(game.team===team))btn.disabled=game.team===team;
   });
   const dog=underdogTeam();
-  ['classic','weird'].forEach(team=>{const tag=$(`team-${team}`)?.querySelector('.underdog-tag');if(tag)tag.hidden=dog!==team;});
+  const pc=t?t.members:null;
+  ['classic','weird'].forEach(team=>{const tag=$(`team-${team}`)?.querySelector('.underdog-tag');if(!tag)return;tag.hidden=dog!==team;
+    if(dog===team&&pc){const other=team==='classic'?'weird':'classic';setText(tag,`🔥 FEWER PLAYERS = +${UNDERDOG*100}%`);tag.title=`${TEAMS[team].name} has ${pc[team]} players vs ${pc[other]}, so its players earn +${UNDERDOG*100}% sandwiches until the teams even out.`;}});
+  const odds=dog&&pc?`${pc[dog]} vs ${pc[dog==='classic'?'weird':'classic']}`:'';
   // Small team-themed touches across the page
   document.body.classList.toggle('team-classic',game.team==='classic');
   document.body.classList.toggle('team-weird',game.team==='weird');
-  $('brandMark').textContent=game.team?TEAMS[game.team].icon:'🥪';
-  $('brandTag').textContent=game.team?`${TEAMS[game.team].name.toUpperCase()} DELI`:'THE DELI';
+  setText($('brandMark'),game.team?TEAMS[game.team].icon:'🥪');
+  setText($('brandTag'),game.team?`${TEAMS[game.team].name.toUpperCase()} DELI`:'THE DELI');
   if(banner){banner.classList.toggle('no-team',!game.team);banner.dataset.team=game.team||'';}
   const a=t?t.classic:0,b=t?t.weird:0,share=a+b?a/(a+b)*100:50;
-  const tot=$('battleTotal');if(tot){if(t)tot.textContent=format(a+b);else tot.textContent='–';}
+  const tot=$('battleTotal');if(tot){if(t)setText(tot,format(a+b));else setText(tot,'–');}
   const lead=$('teamLead');
   if(lead){
-    if(!t)lead.textContent=window.teamStatus||'Loading team scores…';
-    else if(a===b)lead.textContent='⚖️ DEAD EVEN — every sandwich counts!';
+    if(!t)setText(lead,window.teamStatus||'Loading team scores…');
+    else if(a===b)setText(lead,'⚖️ DEAD EVEN — every sandwich counts!');
     else{
       const w=a>b?'classic':'weird',gap=Math.abs(a-b);
-      lead.textContent=`${TEAMS[w].icon} ${TEAMS[w].name.toUpperCase()} LEADS BY ${format(gap)}`;
+      setText(lead,`${TEAMS[w].icon} ${TEAMS[w].name.toUpperCase()} LEADS BY ${format(gap)}`);
       if(lastLeader&&lastLeader!==w){
         showToast(`⚡ LEAD CHANGE! ${TEAMS[w].name} just took the lead!`);
         if(banner){banner.classList.remove('lead-flip');void banner.offsetWidth;banner.classList.add('lead-flip');}
@@ -484,13 +487,13 @@ function renderTeams(){
   }
   const cta=$('battleCta');
   if(cta){
-    if(!game.team)cta.textContent=dog?`👉 PICK A SIDE! ${TEAMS[dog].name} is the underdog — join them for +${UNDERDOG*100}% sandwiches!`:'👉 PICK A SIDE! Joining is free — and gets you a free Club or Hot Dog.';
-    else if(dog===game.team)cta.textContent=`🔥 UNDERDOG BONUS: you earn +${UNDERDOG*100}% on every sandwich for ${TEAMS[game.team].name}!`;
+    if(!game.team)setText(cta,dog?`👉 PICK A SIDE! ${TEAMS[dog].name} has fewer players (${odds}): join for +${UNDERDOG*100}%!`:'👉 PICK A SIDE! Joining is free — and gets you a free Club or Hot Dog.');
+    else if(dog===game.team)setText(cta,`🔥 Your team has fewer players (${odds}), so you earn +${UNDERDOG*100}%!`);
     else{
       const mine=t?t[game.team]:0,other=t?t[game.team==='classic'?'weird':'classic']:0;
-      cta.textContent=!t?`Every sandwich you finish counts for ${TEAMS[game.team].name}!`
+      setText(cta,!t?`Every sandwich you finish counts for ${TEAMS[game.team].name}!`
         :mine>=other?`Keep the lead — every sandwich you finish counts for ${TEAMS[game.team].name}!`
-        :`${TEAMS[game.team].name} is ${format(other-mine)} behind — get clicking!`;
+        :`${TEAMS[game.team].name} is ${format(other-mine)} behind — get clicking!`);
     }
   }
 }
@@ -505,17 +508,17 @@ function renderAbility(){
 }
 function updateClickDisplay(){
   const goal=rebirthRequirement(),progress=Math.min(100,(game.sandwiches/goal)*100),remaining=Math.max(0,goal-game.sandwiches);
-  $('sandwichCount').textContent=format(game.sandwiches);$('lifetimeSandwiches').textContent=format(game.lifetimeSandwiches);
-  $('progressFill').style.width=`${progress}%`;$('progressText').textContent=`${format(Math.min(game.sandwiches,goal))} / ${format(goal)}`;
-  $('rebirthButton').disabled=remaining>0;$('rebirthHint').textContent=remaining===0?'Ready! Start fresh and unlock your next deli recipe.':`${format(remaining)} sandwiches to go`;
-  $('progressCaption').textContent=remaining===0?'Goal reached — your next rebirth is ready!':`${format(remaining)} more sandwiches until your next rebirth.`;
-  $('profileSandwiches').textContent=format(game.lifetimeSandwiches);$('perClick').textContent=format(Math.floor(baseClick()*globalMultiplier()));
-  $('pendingCount').textContent=`+${format(Math.floor(Math.floor(game.pending)*staffBonus()*underdogBonus()+1e-9))}`;
+  setText($('sandwichCount'),format(game.sandwiches));setText($('lifetimeSandwiches'),format(game.lifetimeSandwiches));
+  {const pf=$('progressFill'),w=`${progress.toFixed(1)}%`;if(pf.style.width!==w)pf.style.width=w;}setText($('progressText'),`${format(Math.min(game.sandwiches,goal))} / ${format(goal)}`);
+  {const rb=$('rebirthButton');if(rb.disabled!==(remaining>0))rb.disabled=remaining>0;}setText($('rebirthHint'),remaining===0?'Ready! Start fresh and unlock your next deli recipe.':`${format(remaining)} sandwiches to go`);
+  setText($('progressCaption'),remaining===0?'Goal reached — your next rebirth is ready!':`${format(remaining)} more sandwiches until your next rebirth.`);
+  setText($('profileSandwiches'),format(game.lifetimeSandwiches));setText($('perClick'),format(Math.floor(baseClick()*globalMultiplier())));
+  setText($('pendingCount'),`+${format(Math.floor(Math.floor(game.pending)*staffBonus()*underdogBonus()+1e-9))}`);
   refreshUpgradeButtons();
 }
 function refreshUpgradeButtons(){
   const buttons=$('upgradeList').querySelectorAll('.buy-button');
-  upgradeDefs.forEach((def,i)=>{const b=buttons[i];if(b)b.disabled=game.upgrades[def.id]>=upgradeCap(def)||game.sandwiches<upgradeCost(def);});
+  upgradeDefs.forEach((def,i)=>{const b=buttons[i];if(b){const off=game.upgrades[def.id]>=upgradeCap(def)||game.sandwiches<upgradeCost(def);if(b.disabled!==off)b.disabled=off;}});
 }
 function updateDisplay(){
   const goal=rebirthRequirement(),progress=Math.min(100,(game.sandwiches/goal)*100),remaining=Math.max(0,goal-game.sandwiches);
@@ -542,12 +545,10 @@ $('settingsButton').addEventListener('click',()=>openDialog('settingsDialog'));
 $('profileButton').addEventListener('click',()=>openDialog('profileDialog'));
 $('darkModeToggle').addEventListener('change',e=>applyTheme(e.target.checked));
 $('themeButton').addEventListener('click',()=>applyTheme(!document.body.classList.contains('dark-mode')));
-$('soundToggle').addEventListener('change',e=>{game.sound=e.target.checked;saveGame();});
 $('resetAllButton').addEventListener('click',()=>{if(!confirm('Reset EVERYTHING? This clears sandwiches, lifetime stats, rebirths, unlocks, and upgrades in this browser. This cannot be undone.'))return;game=freshGame();saveGame();updateDisplay();$('settingsDialog').close();showToast('Your deli has been reset.');});
 
-// Apply theme and restore sound preference.
+// Apply theme.
 try{applyTheme(localStorage.getItem(THEME_KEY)==='dark');}catch(e){applyTheme(false);}
-$('soundToggle').checked=game.sound;
 const offlineEarned=applyOfflineEarnings();
 if(offlineEarned>0)showToast(`Welcome back! Your deli made ${format(offlineEarned)} sandwiches while you were away.`);
 window.getGameState=()=>game;
