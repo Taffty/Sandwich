@@ -87,14 +87,14 @@
         <section class="panel leaderboard-panel">
           <div class="panel-heading"><span class="section-number">9</span><h2>Sandwich Leaderboard</h2></div>
           <p class="muted">Most sandwiches made</p>
-          <div class="leader-row is-me"><span class="rank" id="sandwichMyRank">–</span><span class="leader-avatar">🥪</span><span class="leader-name">You <small>Your rank</small></span><strong id="sandwichRank">0</strong></div>
+          <div class="leader-row is-me"><span class="rank" id="sandwichMyRank">–</span><span class="leader-avatar">🥪</span><span class="leader-name">You <small class="my-rank-note">Sign in to compete</small></span><strong id="sandwichRank">0</strong></div>
           <ol class="leader-list" id="sandwichLeaderboard"></ol>
           <div class="leader-empty" id="sandwichLeaderboardStatus">Connecting to the online leaderboard…</div>
         </section>
         <section class="panel leaderboard-panel">
           <div class="panel-heading"><span class="section-number">10</span><h2>Rebirth Leaderboard</h2></div>
           <p class="muted">Most rebirths</p>
-          <div class="leader-row is-me"><span class="rank" id="rebirthMyRank">–</span><span class="leader-avatar">🏆</span><span class="leader-name">You <small>Your rank</small></span><strong id="rebirthRank">0</strong></div>
+          <div class="leader-row is-me"><span class="rank" id="rebirthMyRank">–</span><span class="leader-avatar">🏆</span><span class="leader-name">You <small class="my-rank-note">Sign in to compete</small></span><strong id="rebirthRank">0</strong></div>
           <ol class="leader-list" id="rebirthLeaderboard"></ol>
           <div class="leader-empty" id="rebirthLeaderboardStatus">Connecting to the online leaderboard…</div>
         </section>
@@ -135,6 +135,13 @@
     <span class="eyebrow">PLAYER PROFILE</span>
     <h2>Welcome, <span id="profileName">Player</span>!</h2>
     <p>Your stats are saved in this browser.</p>
+    <div class="setting-option">
+      <div>
+        <strong>Online leaderboards</strong>
+        <small id="authStatus">Sign in with Google to put your scores on the leaderboards.</small>
+      </div>
+      <button class="secondary-button" id="authButton" type="button">Sign in with Google</button>
+    </div>
     <label class="name-field">
       <strong>Leaderboard name</strong>
       <input type="text" id="playerNameInput" maxlength="40" placeholder="Guest" autocomplete="nickname">

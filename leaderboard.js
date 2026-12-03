@@ -1,9 +1,9 @@
 // SANDWICH CLICKER - online leaderboards (Firestore)
-// The game itself still saves to localStorage (script.js). This module signs the
-// browser in anonymously, publishes the player's scores, and shows the live top 10.
+// The game itself still saves to localStorage (script.js). Anyone can view the live
+// top 10; players who sign in with Google also have their scores published.
 // It uses the same Firestore collections and security rules as the Firebase version.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, writeBatch, serverTimestamp, collection, query, orderBy, limit, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -25,6 +25,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
 
 let uid = null;
 let lastPublished = "";
@@ -38,7 +39,8 @@ function storedName() {
 }
 
 function playerName() {
-  return storedName() || `Guest ${uid ? uid.slice(0, 5) : ""}`.trim();
+  const googleName = (auth.currentUser?.displayName || "").trim().slice(0, 40);
+  return storedName() || googleName || "Player";
 }
 
 function setupNameField() {
@@ -59,7 +61,39 @@ function updateNameLabels() {
   const profileName = $("profileName");
   const topbarName = $("topbarName");
   if (profileName) profileName.textContent = name;
-  if (topbarName) topbarName.textContent = storedName() || "Player";
+  if (topbarName) topbarName.textContent = uid ? name : "Player";
+}
+
+// ---------- Google sign-in ----------
+function updateAuthUI() {
+  const button = $("authButton");
+  const status = $("authStatus");
+  if (button) button.textContent = uid ? "Sign out" : "Sign in with Google";
+  if (status) {
+    status.textContent = uid
+      ? `Signed in as ${auth.currentUser.email || auth.currentUser.displayName || "Google user"}. Your scores appear on the leaderboards.`
+      : "Sign in with Google to put your scores on the leaderboards.";
+  }
+  ["sandwichMyRank", "rebirthMyRank"].forEach((id) => { if (!uid) $(id).textContent = "–"; });
+  document.querySelectorAll(".my-rank-note").forEach((note) => {
+    note.textContent = uid ? "Your rank" : "Sign in to compete";
+  });
+}
+
+async function toggleSignIn() {
+  try {
+    if (uid) {
+      await publishScores();
+      await signOut(auth);
+    } else {
+      await signInWithPopup(auth, googleProvider);
+    }
+  } catch (error) {
+    if (error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") return;
+    console.error("Sign-in failed:", error);
+    const status = $("authStatus");
+    if (status) status.textContent = `Sign-in failed: ${error.message}`;
+  }
 }
 
 // ---------- Publishing ----------
@@ -143,10 +177,16 @@ function renderLeaderboard(listId, myRankId, entries, valueOf, icon) {
   $(myRankId).textContent = myRank ?? "–";
 }
 
+const rerenders = [];
+
 function listen(collectionName, order, listId, statusId, myRankId, valueOf, icon) {
   const q = query(collection(db, collectionName), ...order, limit(LEADERBOARD_SIZE));
+  let entries = [];
+  const render = () => renderLeaderboard(listId, myRankId, entries, valueOf, icon);
+  rerenders.push(render);
   onSnapshot(q, (snapshot) => {
-    renderLeaderboard(listId, myRankId, snapshot.docs.map((d) => ({ id: d.id, data: d.data() })), valueOf, icon);
+    entries = snapshot.docs.map((d) => ({ id: d.id, data: d.data() }));
+    render();
     $(statusId).textContent = "Live: top 10 players worldwide.";
   }, (error) => {
     console.error(`${collectionName} listener failed:`, error);
@@ -170,21 +210,18 @@ function startLeaderboards() {
 // ---------- Start ----------
 setupNameField();
 updateNameLabels();
+$("authButton")?.addEventListener("click", toggleSignIn);
+
+// The leaderboards are public, so they load whether or not anyone is signed in.
+startLeaderboards();
 
 onAuthStateChanged(auth, (user) => {
-  if (!user) {
-    signInAnonymously(auth).catch((error) => {
-      console.error("Anonymous sign-in failed:", error);
-      ["sandwichLeaderboardStatus", "rebirthLeaderboardStatus"].forEach((id) => {
-        $(id).textContent = "Couldn't connect to the online leaderboard.";
-      });
-    });
-    return;
-  }
-  uid = user.uid;
+  uid = user && !user.isAnonymous ? user.uid : null;
+  lastPublished = "";
   updateNameLabels();
-  startLeaderboards();
-  publishScores(true);
+  updateAuthUI();
+  rerenders.forEach((render) => render());
+  if (uid) publishScores(true);
 });
 
 setInterval(() => publishScores(), PUBLISH_INTERVAL);
